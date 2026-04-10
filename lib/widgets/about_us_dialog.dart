@@ -164,12 +164,11 @@ class AboutUsDialog extends StatelessWidget {
     Widget valueWidget = Text(
       value,
       style: AppTypography.bodyMedium.copyWith(
-        color: url != null ? scheme.primary : scheme.onSurface,
-        fontWeight: FontWeight.w600,
+        color: url != null ? scheme.primary : scheme.onSurfaceVariant,
+        fontWeight: FontWeight.w500,
         decoration: url != null ? TextDecoration.underline : null,
         decorationColor: url != null ? scheme.primary : null,
       ),
-      overflow: TextOverflow.ellipsis,
     );
 
     if (url != null) {
@@ -185,17 +184,29 @@ class AboutUsDialog extends StatelessWidget {
     }
 
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.primary.withAlpha((0.8 * 255).round())),
-        const SizedBox(width: 8),
-        Text(
-          label,
-          style: AppTypography.bodyMedium.copyWith(
-            color: scheme.onSurfaceVariant,
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 20, color: AppColors.primary.withAlpha((0.8 * 255).round())),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: AppTypography.bodyLarge.copyWith(
+                  color: scheme.onSurface,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 2),
+              valueWidget,
+            ],
           ),
         ),
-        const Spacer(),
-        Flexible(child: valueWidget),
       ],
     );
   }

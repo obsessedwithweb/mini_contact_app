@@ -137,9 +137,9 @@ class ImagePickerArea extends StatelessWidget {
     final picker = ImagePicker();
     final xFile = await picker.pickImage(
       source: source,
-      maxWidth: 512,
-      maxHeight: 512,
-      imageQuality: 75,
+      maxWidth: 2048,
+      maxHeight: 2048,
+      imageQuality: 95,
     );
 
     if (xFile == null) return;

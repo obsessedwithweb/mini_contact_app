@@ -9,16 +9,18 @@ import '../theme/app_typography.dart';
 class DeleteConfirmationDialog extends StatelessWidget {
   const DeleteConfirmationDialog({
     super.key,
-    required this.userName,
+    this.userName,
+    this.userCount,
   });
 
-  final String userName;
+  final String? userName;
+  final int? userCount;
 
   /// Show the dialog and return `true` if user confirmed deletion.
-  static Future<bool> show(BuildContext context, {required String userName}) {
+  static Future<bool> show(BuildContext context, {String? userName, int? userCount}) {
     return showDialog<bool>(
       context: context,
-      builder: (_) => DeleteConfirmationDialog(userName: userName),
+      builder: (_) => DeleteConfirmationDialog(userName: userName, userCount: userCount),
     ).then((value) => value ?? false);
   }
 
@@ -43,7 +45,7 @@ class DeleteConfirmationDialog extends StatelessWidget {
         ),
       ),
       title: Text(
-        'Delete Record',
+        userCount != null ? 'Delete Selected?' : 'Delete Record',
         style: AppTypography.titleLarge.copyWith(
           color: scheme.onSurface,
           fontWeight: FontWeight.w600,
@@ -51,7 +53,9 @@ class DeleteConfirmationDialog extends StatelessWidget {
         textAlign: TextAlign.center,
       ),
       content: Text(
-        'Are you sure you want to remove "$userName"? This action cannot be undone.',
+        userCount != null 
+          ? 'Are you sure you want to remove $userCount contacts? This action cannot be undone.'
+          : 'Are you sure you want to remove "$userName"? This action cannot be undone.',
         style: AppTypography.bodyMedium.copyWith(
           color: scheme.onSurfaceVariant,
         ),

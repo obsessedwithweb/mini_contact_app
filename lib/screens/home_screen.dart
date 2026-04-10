@@ -81,31 +81,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _deleteSelectedUsers() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-        ),
-        title: const Text('Delete Selected?'),
-        content: Text(
-          'Are you sure you want to delete ${_selectedIds.length} contact(s)? This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirmed = await DeleteConfirmationDialog.show(
+      context,
+      userCount: _selectedIds.length,
     );
 
     if (confirmed == true && mounted) {
