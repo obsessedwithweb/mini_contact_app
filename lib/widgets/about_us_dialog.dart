@@ -124,7 +124,7 @@ class AboutUsDialog extends StatelessWidget {
                     const SizedBox(height: 24),
 
                     // Details
-                    _buildDetailRow(context, Icons.person_outline_rounded, 'Developer', 'RMA/ G1'),
+                    _buildDetailRow(context, Icons.person_outline_rounded, 'Developer', 'RMA'),
                     const SizedBox(height: 12),
                     _buildDetailRow(context, Icons.update_rounded, 'Last Update', '10 April 2026'),
                     const SizedBox(height: 12),

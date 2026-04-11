@@ -1,5 +1,9 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../models/user.dart';
 
@@ -17,8 +21,27 @@ class DatabaseHelper {
   }
 
   Future<Database> _initDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'contacts.db');
+    String path;
+
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      // Initialize FFI for desktop
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+
+      final docsDir = await getApplicationDocumentsDirectory();
+      final dbFolder = Directory(join(docsDir.path, 'mini_contact_app', 'databases'));
+
+      // Create folder if it doesn't exist
+      if (!await dbFolder.exists()) {
+        await dbFolder.create(recursive: true);
+      }
+
+      path = join(dbFolder.path, 'contacts.db');
+    } else {
+      // Standard sqflite for mobile
+      final dbPath = await getDatabasesPath();
+      path = join(dbPath, 'contacts.db');
+    }
 
     return openDatabase(
       path,
