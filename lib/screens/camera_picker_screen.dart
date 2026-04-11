@@ -50,14 +50,21 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
     setState(() => _isInitializing = true);
     
     final oldController = _controller;
+    
+    // Senior Note: ResolutionPreset.medium (480p) is used instead of High 
+    // to ensure maximum compatibility across different desktop webcam drivers.
+    // High resolution can cause buffer-handoff crashes on some Windows drivers.
     _controller = CameraController(
       description,
-      ResolutionPreset.high,
+      ResolutionPreset.medium,
       enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.jpeg, // Explicit format for stability
     );
 
-    // If moving from another camera, dispose old one
-    await oldController?.dispose();
+    // Ensure previous controller is disposed correctly
+    if (oldController != null) {
+      await oldController.dispose();
+    }
 
     try {
       await _controller!.initialize();
@@ -68,6 +75,7 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
         });
       }
     } catch (e) {
+      debugPrint('Camera initialization error: $e');
       if (mounted) {
         setState(() {
           _error = 'Camera initialization error: $e';
@@ -78,13 +86,13 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
   }
 
   void _toggleCamera() {
-    if (_cameras.length < 2) return;
+    if (_cameras.length < 2 || _isInitializing) return;
     _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
     _setupController(_cameras[_selectedCameraIndex]);
   }
 
   Future<void> _takePhoto() async {
-    if (_controller == null || !_controller!.value.isInitialized) return;
+    if (_controller == null || !_controller!.value.isInitialized || _isInitializing) return;
 
     try {
       final image = await _controller!.takePicture();
@@ -103,6 +111,7 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
 
   @override
   void dispose() {
+    // Controller disposal is handled in the setup logic and here
     _controller?.dispose();
     super.dispose();
   }
@@ -139,7 +148,17 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
   Widget _buildBody(ColorScheme scheme) {
     if (_isInitializing) {
       return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: AppColors.primary),
+            SizedBox(height: 16),
+            Text(
+              'Initializing camera...',
+              style: TextStyle(color: Colors.white70),
+            ),
+          ],
+        ),
       );
     }
 
@@ -168,13 +187,23 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
       );
     }
 
+    // Senior Note: On desktop, we handle landscape aspect ratios primarily.
+    // The CameraPreview is wrapped in a Center and constrained to the screen size.
+    final size = MediaQuery.of(context).size;
+    var scale = size.aspectRatio * _controller!.value.aspectRatio;
+    if (scale < 1) scale = 1 / scale;
+
     return Column(
       children: [
         Expanded(
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 1 / _controller!.value.aspectRatio,
-              child: CameraPreview(_controller!),
+          child: ClipRRect(
+            child: Center(
+              child: Transform.scale(
+                scale: scale,
+                child: Center(
+                  child: CameraPreview(_controller!),
+                ),
+              ),
             ),
           ),
         ),
