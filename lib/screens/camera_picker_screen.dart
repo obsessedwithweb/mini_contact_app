@@ -1,11 +1,17 @@
-import 'dart:io';
-import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+
+import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
-/// A professional camera interface for capturing profile photos.
+/// Camera interface for capturing profile photos.
+///
+/// Uses the low-level [CameraPlatform] interface directly instead of
+/// [CameraController]. This is intentional: [CameraController] wraps
+/// [CameraPlatform] with extra lifecycle logic that causes a crash on
+/// camera_windows (texture handoff fails during preview init).
+/// The official camera_windows example uses this exact same approach.
 class CameraPickerScreen extends StatefulWidget {
   const CameraPickerScreen({super.key});
 
@@ -14,11 +20,15 @@ class CameraPickerScreen extends StatefulWidget {
 }
 
 class _CameraPickerScreenState extends State<CameraPickerScreen> {
-  CameraController? _controller;
   List<CameraDescription> _cameras = [];
+  int _cameraId = -1;
   int _selectedCameraIndex = 0;
   bool _isInitializing = true;
   String? _error;
+  Size _previewSize = Size.zero;
+
+  StreamSubscription<CameraErrorEvent>? _errorSub;
+  StreamSubscription<CameraClosingEvent>? _closingSub;
 
   @override
   void initState() {
@@ -27,81 +37,106 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
   }
 
   Future<void> _initCamera() async {
-    try {
-      _cameras = await availableCameras();
-      if (_cameras.isEmpty) {
-        setState(() {
-          _error = 'No cameras found';
-          _isInitializing = false;
-        });
-        return;
-      }
+    if (mounted) setState(() { _isInitializing = true; _error = null; });
 
-      await _setupController(_cameras[_selectedCameraIndex]);
+    try {
+      _cameras = await CameraPlatform.instance.availableCameras();
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = 'Camera discovery error: $e';
-          _isInitializing = false;
-        });
-      }
+      if (mounted) setState(() { _error = 'Could not list cameras: $e'; _isInitializing = false; });
+      return;
     }
+
+    if (_cameras.isEmpty) {
+      if (mounted) setState(() { _error = 'No cameras found.'; _isInitializing = false; });
+      return;
+    }
+
+    await _startCamera(_cameras[_selectedCameraIndex]);
   }
 
-  Future<void> _setupController(CameraDescription description) async {
-    setState(() => _isInitializing = true);
-    
-    final oldController = _controller;
-    
-    _controller = CameraController(
-      description,
-      ResolutionPreset.medium,
-      enableAudio: false,
-    );
+  Future<void> _startCamera(CameraDescription description) async {
+    if (mounted) setState(() { _isInitializing = true; _error = null; });
 
-    // Ensure previous controller is disposed correctly
-    if (oldController != null) {
-      await oldController.dispose();
+    await _teardownCamera();
+
+    int id;
+    try {
+      id = await CameraPlatform.instance.createCamera(
+        description,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+    } catch (e) {
+      if (mounted) setState(() { _error = 'Failed to open camera: $e'; _isInitializing = false; });
+      return;
     }
 
+    _errorSub = CameraPlatform.instance
+        .onCameraError(id)
+        .listen((CameraErrorEvent event) {
+      if (mounted) setState(() => _error = event.description);
+    });
+
+    _closingSub = CameraPlatform.instance
+        .onCameraClosing(id)
+        .listen((_) {
+      if (mounted) setState(() => _error = 'Camera closed unexpectedly.');
+    });
+
+    // Subscribe BEFORE calling initializeCamera so we don't miss the event.
+    final initializedFuture =
+        CameraPlatform.instance.onCameraInitialized(id).first;
+
     try {
-      await _controller!.initialize();
-      if (mounted) {
-        setState(() {
-          _error = null;
-          _isInitializing = false;
-        });
-      }
+      await CameraPlatform.instance.initializeCamera(id);
     } catch (e) {
-      debugPrint('Camera initialization error: $e');
-      if (mounted) {
-        setState(() {
-          _error = 'Camera initialization error: $e';
-          _isInitializing = false;
-        });
-      }
+      if (mounted) setState(() { _error = 'Camera init failed: $e'; _isInitializing = false; });
+      await _teardownCamera();
+      return;
+    }
+
+    CameraInitializedEvent event;
+    try {
+      event = await initializedFuture.timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      if (mounted) setState(() { _error = 'Camera timed out.'; _isInitializing = false; });
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _cameraId = id;
+      _previewSize = Size(event.previewWidth, event.previewHeight);
+      _isInitializing = false;
+    });
+  }
+
+  Future<void> _teardownCamera() async {
+    await _errorSub?.cancel();
+    _errorSub = null;
+    await _closingSub?.cancel();
+    _closingSub = null;
+    if (_cameraId != -1) {
+      try { await CameraPlatform.instance.dispose(_cameraId); } catch (_) {}
+      _cameraId = -1;
     }
   }
 
   void _toggleCamera() {
     if (_cameras.length < 2 || _isInitializing) return;
     _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
-    _setupController(_cameras[_selectedCameraIndex]);
+    _startCamera(_cameras[_selectedCameraIndex]);
   }
 
   Future<void> _takePhoto() async {
-    if (_controller == null || !_controller!.value.isInitialized || _isInitializing) return;
-
+    if (_cameraId == -1 || _isInitializing) return;
     try {
-      final image = await _controller!.takePicture();
-      if (mounted) {
-        Navigator.pop(context, image.path);
-      }
+      final file = await CameraPlatform.instance.takePicture(_cameraId);
+      if (mounted) Navigator.pop(context, file.path);
     } catch (e) {
-      debugPrint('Error taking photo: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error taking photo: $e')),
+          SnackBar(content: Text('Could not capture: $e')),
         );
       }
     }
@@ -109,15 +144,12 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
 
   @override
   void dispose() {
-    // Controller disposal is handled in the setup logic and here
-    _controller?.dispose();
+    _teardownCamera();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -127,23 +159,20 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
           icon: const Icon(Icons.close, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Take Photo',
-          style: TextStyle(color: Colors.white),
-        ),
+        title: const Text('Take Photo', style: TextStyle(color: Colors.white)),
         actions: [
           if (_cameras.length > 1)
             IconButton(
               icon: const Icon(Icons.flip_camera_ios_rounded, color: Colors.white),
-              onPressed: _toggleCamera,
+              onPressed: _isInitializing ? null : _toggleCamera,
             ),
         ],
       ),
-      body: _buildBody(scheme),
+      body: _buildBody(),
     );
   }
 
-  Widget _buildBody(ColorScheme scheme) {
+  Widget _buildBody() {
     if (_isInitializing) {
       return const Center(
         child: Column(
@@ -151,10 +180,7 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
           children: [
             CircularProgressIndicator(color: AppColors.primary),
             SizedBox(height: 16),
-            Text(
-              'Initializing camera...',
-              style: TextStyle(color: Colors.white70),
-            ),
+            Text('Starting camera…', style: TextStyle(color: Colors.white70)),
           ],
         ),
       );
@@ -163,7 +189,7 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
     if (_error != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -175,45 +201,30 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _initCamera,
-                child: const Text('Retry'),
-              ),
+              ElevatedButton(onPressed: _initCamera, child: const Text('Retry')),
             ],
           ),
         ),
       );
     }
 
-    // Senior Note: On desktop, we handle landscape aspect ratios primarily.
-    // The CameraPreview is wrapped in a Center and constrained to the screen size.
-    final size = MediaQuery.of(context).size;
-    var scale = size.aspectRatio * _controller!.value.aspectRatio;
-    if (scale < 1) scale = 1 / scale;
+    final preview = CameraPlatform.instance.buildPreview(_cameraId);
 
     return Column(
       children: [
         Expanded(
-          child: ClipRRect(
+          child: ClipRect(
             child: Center(
-              child: Transform.scale(
-                scale: scale,
-                child: Center(
-                  // camera_desktop on Windows does not mirror the feed natively.
-                  // Flip horizontally so the preview feels like a selfie camera.
-                  child: !kIsWeb && Platform.isWindows
-                      ? Transform(
-                          alignment: Alignment.center,
-                          transform: Matrix4.diagonal3Values(-1, 1, 1),
-                          child: CameraPreview(_controller!),
-                        )
-                      : CameraPreview(_controller!),
-                ),
-              ),
+              child: _previewSize != Size.zero
+                  ? AspectRatio(
+                      aspectRatio: _previewSize.width / _previewSize.height,
+                      child: preview,
+                    )
+                  : preview,
             ),
           ),
         ),
-        Container(
+        Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
           child: Center(
             child: GestureDetector(
