@@ -49,10 +49,22 @@ jobs:
           echo "PUBLISHER=$publisher" >> $env:GITHUB_OUTPUT
           echo "App: $displayName ($exeName)"
 
+      # Calculate Final Version (Tag or Pubspec)
+      - name: Calculate Final Version
+        id: final_version
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.APP_VERSION }}"
+          if ("${{ github.ref }}" -like "refs/tags/*") {
+            $version = "${{ github.ref_name }}"
+          }
+          echo "VERSION=$version" >> $env:GITHUB_OUTPUT
+          echo "Final Version: $version"
+
       # Create ZIP archive
       - name: Create ZIP archive
         run: |
-          $zipName = "${{ steps.appdetails.outputs.EXE_NAME }}-${{ steps.version.outputs.APP_VERSION }}-windows.zip"
+          $zipName = "${{ steps.appdetails.outputs.EXE_NAME }}-${{ steps.final_version.outputs.VERSION }}-windows.zip"
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath $zipName
           echo "Created: $zipName"
 
@@ -66,7 +78,7 @@ jobs:
           $exeName = "${{ steps.appdetails.outputs.EXE_NAME }}"
           $displayName = "${{ steps.appdetails.outputs.DISPLAY_NAME }}"
           $publisher = "${{ steps.appdetails.outputs.PUBLISHER }}"
-          $version = "${{ steps.version.outputs.APP_VERSION }}"
+          $version = "${{ steps.final_version.outputs.VERSION }}"
           $buildDir = "build\windows\x64\runner\Release"
 
           # Create Inno Setup script
