@@ -53,14 +53,10 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
     
     final oldController = _controller;
     
-    // Senior Note: ResolutionPreset.medium (480p) is used instead of High 
-    // to ensure maximum compatibility across different desktop webcam drivers.
-    // High resolution can cause buffer-handoff crashes on some Windows drivers.
     _controller = CameraController(
       description,
       ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.jpeg, // Explicit format for stability
     );
 
     // Ensure previous controller is disposed correctly
@@ -203,8 +199,8 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
               child: Transform.scale(
                 scale: scale,
                 child: Center(
-                  // camera_desktop on Windows does not mirror natively —
-                  // flip horizontally in Flutter to give a selfie-style preview.
+                  // camera_desktop on Windows does not mirror the feed natively.
+                  // Flip horizontally so the preview feels like a selfie camera.
                   child: !kIsWeb && Platform.isWindows
                       ? Transform(
                           alignment: Alignment.center,

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+// Required for Dart-side registration of camera_desktop on Windows/Linux/macOS.
+// Without this import, availableCameras() throws MissingPluginException on desktop.
+import 'package:camera_desktop/camera_desktop.dart' if (dart.library.html) '';
 import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
