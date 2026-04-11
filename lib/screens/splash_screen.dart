@@ -97,11 +97,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                         color: AppColors.primary.withAlpha((0.15 * 255).round()),
                         shape: BoxShape.circle,
                       ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.contacts_rounded,
-                          size: 48,
-                          color: AppColors.primary,
+                      child: Center(
+                        child: Image.asset(
+                          'public/logo.png',
+                          width: 56,
+                          height: 56,
                         ),
                       ),
                     ),

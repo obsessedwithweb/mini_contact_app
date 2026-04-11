@@ -87,11 +87,11 @@ class AboutUsDialog extends StatelessWidget {
                           width: 2,
                         ),
                       ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.contacts_rounded,
-                          size: 36,
-                          color: AppColors.primary,
+                      child: Center(
+                        child: Image.asset(
+                          'public/logo.png',
+                          width: 42,
+                          height: 42,
                         ),
                       ),
                     ),
