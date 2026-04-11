@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
@@ -201,7 +203,15 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
               child: Transform.scale(
                 scale: scale,
                 child: Center(
-                  child: CameraPreview(_controller!),
+                  // camera_desktop on Windows does not mirror natively —
+                  // flip horizontally in Flutter to give a selfie-style preview.
+                  child: !kIsWeb && Platform.isWindows
+                      ? Transform(
+                          alignment: Alignment.center,
+                          transform: Matrix4.diagonal3Values(-1, 1, 1),
+                          child: CameraPreview(_controller!),
+                        )
+                      : CameraPreview(_controller!),
                 ),
               ),
             ),
