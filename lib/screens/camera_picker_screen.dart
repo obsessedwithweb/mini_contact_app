@@ -13,6 +13,8 @@ class CameraPickerScreen extends StatefulWidget {
 
 class _CameraPickerScreenState extends State<CameraPickerScreen> {
   CameraController? _controller;
+  List<CameraDescription> _cameras = [];
+  int _selectedCameraIndex = 0;
   bool _isInitializing = true;
   String? _error;
 
@@ -24,8 +26,8 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
 
   Future<void> _initCamera() async {
     try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
+      _cameras = await availableCameras();
+      if (_cameras.isEmpty) {
         setState(() {
           _error = 'No cameras found';
           _isInitializing = false;
@@ -33,25 +35,52 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
         return;
       }
 
-      // Use the first available camera (usually the front-facing on mobile or primary on desktop)
-      _controller = CameraController(
-        cameras.first,
-        ResolutionPreset.high,
-        enableAudio: false,
-      );
-
-      await _controller!.initialize();
-      if (mounted) {
-        setState(() => _isInitializing = false);
-      }
+      await _setupController(_cameras[_selectedCameraIndex]);
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Camera error: $e';
+          _error = 'Camera discovery error: $e';
           _isInitializing = false;
         });
       }
     }
+  }
+
+  Future<void> _setupController(CameraDescription description) async {
+    setState(() => _isInitializing = true);
+    
+    final oldController = _controller;
+    _controller = CameraController(
+      description,
+      ResolutionPreset.high,
+      enableAudio: false,
+    );
+
+    // If moving from another camera, dispose old one
+    await oldController?.dispose();
+
+    try {
+      await _controller!.initialize();
+      if (mounted) {
+        setState(() {
+          _error = null;
+          _isInitializing = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Camera initialization error: $e';
+          _isInitializing = false;
+        });
+      }
+    }
+  }
+
+  void _toggleCamera() {
+    if (_cameras.length < 2) return;
+    _selectedCameraIndex = (_selectedCameraIndex + 1) % _cameras.length;
+    _setupController(_cameras[_selectedCameraIndex]);
   }
 
   Future<void> _takePhoto() async {
@@ -64,6 +93,11 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
       }
     } catch (e) {
       debugPrint('Error taking photo: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error taking photo: $e')),
+        );
+      }
     }
   }
 
@@ -90,6 +124,13 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
           'Take Photo',
           style: TextStyle(color: Colors.white),
         ),
+        actions: [
+          if (_cameras.length > 1)
+            IconButton(
+              icon: const Icon(Icons.flip_camera_ios_rounded, color: Colors.white),
+              onPressed: _toggleCamera,
+            ),
+        ],
       ),
       body: _buildBody(scheme),
     );
@@ -115,6 +156,11 @@ class _CameraPickerScreenState extends State<CameraPickerScreen> {
                 _error!,
                 style: AppTypography.bodyLarge.copyWith(color: Colors.white70),
                 textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _initCamera,
+                child: const Text('Retry'),
               ),
             ],
           ),

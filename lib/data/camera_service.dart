@@ -6,8 +6,6 @@ class CameraService {
   CameraService._();
   static final CameraService instance = CameraService._();
 
-  List<CameraDescription>? _availableCameras;
-
   /// Check if any camera hardware is available on the device.
   Future<bool> hasCamera() async {
     final cameras = await getAvailableCameras();
@@ -19,16 +17,11 @@ class CameraService {
     if (kIsWeb) return [];
     
     try {
-      _availableCameras ??= await availableCameras();
-      return _availableCameras!;
+      return await availableCameras();
     } catch (e) {
       debugPrint('Error detecting cameras: $e');
+      // Return empty list but don't cache it, so we can retry later.
       return [];
     }
-  }
-
-  /// Force a fresh check of hardware.
-  void reset() {
-    _availableCameras = null;
   }
 }
