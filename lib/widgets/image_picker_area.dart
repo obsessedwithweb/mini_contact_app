@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../data/camera_service.dart';
+import '../screens/camera_picker_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../theme/app_typography.dart';
@@ -11,8 +13,7 @@ import '../theme/app_typography.dart';
 ///
 /// Displays a dashed-outline placeholder when no image is set,
 /// and the chosen image as a clipped preview otherwise.
-/// On desktop (Linux/Windows/macOS), only gallery is available.
-class ImagePickerArea extends StatelessWidget {
+class ImagePickerArea extends StatefulWidget {
   const ImagePickerArea({
     super.key,
     required this.imageBase64,
@@ -25,134 +26,171 @@ class ImagePickerArea extends StatelessWidget {
   /// Called with the new Base64 string when an image is selected.
   final ValueChanged<String> onImagePicked;
 
-  bool get _isDesktop =>
-      !kIsWeb &&
-      (Platform.isLinux || Platform.isWindows || Platform.isMacOS);
+  @override
+  State<ImagePickerArea> createState() => _ImagePickerAreaState();
+}
+
+class _ImagePickerAreaState extends State<ImagePickerArea> {
+  bool _hasCamera = false;
+  bool _isCheckingHardware = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkHardware();
+  }
+
+  Future<void> _checkHardware() async {
+    final hasCamera = await CameraService.instance.hasCamera();
+    if (mounted) {
+      setState(() {
+        _hasCamera = hasCamera;
+        _isCheckingHardware = false;
+      });
+    }
+  }
+
+  bool get _isWindows => !kIsWeb && Platform.isWindows;
 
   Future<void> _pickImage(BuildContext context) async {
     final scheme = Theme.of(context).colorScheme;
 
-    ImageSource source;
+    ImageSource? source;
 
-    if (_isDesktop) {
-      // Camera not supported on desktop — go straight to gallery.
-      source = ImageSource.gallery;
-    } else {
-      // Mobile: show bottom sheet to choose.
-      final picked = await showModalBottomSheet<ImageSource>(
-        context: context,
-        backgroundColor: scheme.surfaceContainerHigh,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        builder: (ctx) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
+    // Show bottom sheet to choose.
+    final picked = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: scheme.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: scheme.onSurfaceVariant.withAlpha((0.3 * 255).round()),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Choose Photo',
+                style: AppTypography.titleMedium.copyWith(
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                enabled: _hasCamera,
+                leading: Container(
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: scheme.onSurfaceVariant.withAlpha((0.3 * 255).round()),
-                    borderRadius: BorderRadius.circular(2),
+                    color: _hasCamera 
+                        ? AppColors.primary.withAlpha((0.12 * 255).round())
+                        : scheme.surfaceContainerLowest,
+                    borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+                  ),
+                  child: Icon(
+                    Icons.camera_alt_outlined,
+                    color: _hasCamera ? AppColors.primary : scheme.onSurfaceVariant.withAlpha((0.4 * 255).round()),
+                    size: 22,
                   ),
                 ),
-                const SizedBox(height: 20),
-                Text(
-                  'Choose Photo',
-                  style: AppTypography.titleMedium.copyWith(
+                title: Text(
+                  'Take Photo',
+                  style: AppTypography.bodyLarge.copyWith(
+                    color: _hasCamera ? scheme.onSurface : scheme.onSurfaceVariant.withAlpha((0.6 * 255).round()),
+                  ),
+                ),
+                subtitle: Text(
+                  _isCheckingHardware 
+                      ? 'Checking hardware...' 
+                      : _hasCamera 
+                          ? 'Use your camera' 
+                          : 'No camera found or unsupported',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant.withAlpha((0.6 * 255).round()),
+                  ),
+                ),
+                onTap: _hasCamera ? () => Navigator.pop(ctx, ImageSource.camera) : null,
+              ),
+              ListTile(
+                leading: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withAlpha((0.12 * 255).round()),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusXl),
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+                title: Text(
+                  'Choose from Gallery',
+                  style: AppTypography.bodyLarge.copyWith(
                     color: scheme.onSurface,
                   ),
                 ),
-                const SizedBox(height: 16),
-                ListTile(
-                  leading: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withAlpha((0.12 * 255).round()),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                    ),
-                    child: const Icon(
-                      Icons.camera_alt_outlined,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
+                subtitle: Text(
+                  'Select an existing photo',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: scheme.onSurfaceVariant,
                   ),
-                  title: Text(
-                    'Take Photo',
-                    style: AppTypography.bodyLarge.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Use your camera',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  onTap: () => Navigator.pop(ctx, ImageSource.camera),
                 ),
-                ListTile(
-                  leading: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withAlpha((0.12 * 255).round()),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusXl),
-                    ),
-                    child: const Icon(
-                      Icons.photo_library_outlined,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  title: Text(
-                    'Choose from Gallery',
-                    style: AppTypography.bodyLarge.copyWith(
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Select an existing photo',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-                ),
-                const SizedBox(height: 8),
-              ],
-            ),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              const SizedBox(height: 8),
+            ],
           ),
         ),
-      );
-
-      if (picked == null) return;
-      source = picked;
-    }
-
-    final picker = ImagePicker();
-    final xFile = await picker.pickImage(
-      source: source,
-      maxWidth: 2048,
-      maxHeight: 2048,
-      imageQuality: 95,
+      ),
     );
 
-    if (xFile == null) return;
+    if (picked == null) return;
+    source = picked;
 
-    final bytes = await File(xFile.path).readAsBytes();
+    String? imagePath;
+
+    if (source == ImageSource.camera && _isWindows) {
+      // Use custom camera picker for Windows as image_picker doesn't support it
+      if (!context.mounted) return;
+      imagePath = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(builder: (_) => const CameraPickerScreen()),
+      );
+    } else {
+      // Use standard image_picker for gallery or mobile camera
+      final picker = ImagePicker();
+      final xFile = await picker.pickImage(
+        source: source,
+        maxWidth: 2048,
+        maxHeight: 2048,
+        imageQuality: 95,
+      );
+      imagePath = xFile?.path;
+    }
+
+    if (imagePath == null) return;
+
+    final bytes = await File(imagePath).readAsBytes();
     final encoded = base64Encode(bytes);
-    onImagePicked(encoded);
+    widget.onImagePicked(encoded);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final hasImage = imageBase64.isNotEmpty;
+    final hasImage = widget.imageBase64.isNotEmpty;
 
     return GestureDetector(
       onTap: () => _pickImage(context),
@@ -172,7 +210,7 @@ class ImagePickerArea extends StatelessWidget {
                 ),
           image: hasImage
               ? DecorationImage(
-                  image: MemoryImage(base64Decode(imageBase64)),
+                  image: MemoryImage(base64Decode(widget.imageBase64)),
                   fit: BoxFit.cover,
                 )
               : null,
@@ -198,7 +236,7 @@ class ImagePickerArea extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    _isDesktop ? 'Browse…' : 'Add Photo',
+                    _hasCamera ? 'Add Photo' : 'Browse…',
                     style: AppTypography.labelSmall.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
